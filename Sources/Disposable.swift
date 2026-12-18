@@ -210,6 +210,7 @@ public final class SerialDisposable: Disposable {
 
     private let lock = NSRecursiveLock(name: "com.reactive_kit.serial_disposable")
     private var _isDisposed = false
+    private var _otherDisposable: Disposable?
 
     public var isDisposed: Bool {
         lock.lock(); defer { lock.unlock() }
@@ -218,27 +219,32 @@ public final class SerialDisposable: Disposable {
     
     /// Will dispose other disposable immediately if self is already disposed.
     public var otherDisposable: Disposable? {
-        didSet {
+        get {
+            lock.lock(); defer { lock.unlock() }
+            return _otherDisposable
+        }
+        set {
             lock.lock()
-            if _isDisposed {
-                let otherDisposable = self.otherDisposable
-                lock.unlock()
-                otherDisposable?.dispose()
-            } else {
-                lock.unlock()
+            let oldValue = _otherDisposable
+            _otherDisposable = newValue
+            let isDisposed = _isDisposed
+            lock.unlock()
+            withExtendedLifetime(oldValue) {}
+            if isDisposed {
+                newValue?.dispose()
             }
         }
     }
     
     public init(otherDisposable: Disposable?) {
-        self.otherDisposable = otherDisposable
+        self._otherDisposable = otherDisposable
     }
     
     public func dispose() {
         lock.lock()
         if !_isDisposed {
             _isDisposed = true
-            let otherDisposable = self.otherDisposable
+            let otherDisposable = _otherDisposable
             lock.unlock()
             otherDisposable?.dispose()
         } else {
